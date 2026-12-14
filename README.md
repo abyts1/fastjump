@@ -3,7 +3,12 @@
 Fuzzy `cd` to any directory under `$HOME`, using [fzf](https://github.com/junegunn/fzf).
 
 `fastjump` (alias `fj`) combines recent directory changes, visit history and
-a cached list of directories. It refreshes the full cache after each use.
+a cached list of directories. With a warm cache, the picker shows
+history and cached paths first, then updates the ranking once with live results.
+You can type during the scan. On fzf versions with `--id-nth`, the highlighted
+path stays selected across the refresh when it still matches. Fastjump skips
+the background cache rebuild if the cache is less than a minute old.
+Use `fj -r` to rebuild immediately.
 
 ## Install
 

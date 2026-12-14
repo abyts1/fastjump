@@ -15,16 +15,10 @@ _fj_bash() { bash -c '. "$0" >/dev/null 2>&1; "$@"' "$_FJ_SRC" "$@"; }
 fastjump() {
   [[ -f $_FJ_SRC ]] || { print -u2 "fastjump: $_FJ_SRC not found"; return 1; }
   local d
-  case $1 in
-    --import-autojump) _fj_bash _fj_import_autojump; return ;;
-    -r) shift; _fj_bash _fj_scan ;;
-    *) [[ -s $_FJ_CACHE ]] || _fj_bash _fj_scan ;;
-  esac
-  d=$(FJ_ROOT=${1:-$HOME} _fj_bash eval '_fj_list "$(realpath -m "$FJ_ROOT")" |
-        fzf --height 40% --layout=reverse --border --scheme=path --tiebreak="$_FJ_TIEBREAK" \
-            --preview "ls -A --color=always {}"') &&
-    cd "$d" && { _fj_bash _fj_add "$d" &! } 2>/dev/null
-  { _fj_bash _fj_scan &! } 2>/dev/null
+  if [[ ${1:-} == --import-autojump ]]; then _fj_bash _fj_import_autojump; return; fi
+  d=$(_fj_bash _fj_pick "$@") &&
+    cd -- "$d" && { _fj_bash _fj_add "$d" &! } 2>/dev/null
+  { _fj_bash _fj_refresh &! } 2>/dev/null
 }
 
 alias fj=fastjump

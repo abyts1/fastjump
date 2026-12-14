@@ -3,7 +3,11 @@
 command -v fzf >/dev/null || return 0
 
 _FJ_TIEBREAK=index
-if [[ $(fzf --help) == *pathname* ]]; then _FJ_TIEBREAK=pathname,index; fi
+_FJ_TRACK=()
+_fj_help=$(fzf --help)
+if [[ $_fj_help == *pathname* ]]; then _FJ_TIEBREAK=pathname,index; fi
+if [[ $_fj_help == *--id-nth* ]]; then _FJ_TRACK=(--track --id-nth=1..); fi
+unset _fj_help
 eval "$(fzf --bash)"   # Ctrl-T, Ctrl-R, Alt-C, and ** completion
 
 # Folder names skipped by the find fallback. Keep in sync with PRUNE in fastjump-scan.c.
@@ -85,6 +89,13 @@ _fj_scan() {
   mv -f "$tmp" "$_FJ_CACHE"
 }
 
+# Avoid rebuilding the full index on every jump in a burst.
+_fj_refresh() {
+  local modified
+  modified=$(stat -c %Y "$_FJ_CACHE" 2>/dev/null) || modified=0
+  if (( $(date +%s) - modified >= 60 )); then _fj_scan; fi
+}
+
 # Alt-C: dirs under $PWD from the cache; live find outside $HOME, inside a
 # pruned dir, or when the cache is missing.
 _fzf_altc_list() {
@@ -92,11 +103,11 @@ _fzf_altc_list() {
   if [ -s "$_FJ_CACHE" ] && [[ "$p" == "$HOME"/* ]]; then
     out=$(awk -v p="$p" 'index($0,p)==1' "$_FJ_CACHE" | _fj_filter | awk -v p="$p" '{print substr($0,length(p)+1)}')
   fi
-  if [ -n "$out" ]; then printf '%s\n' "$out"; ( _fj_scan & ) >/dev/null 2>&1
+  if [ -n "$out" ]; then printf '%s\n' "$out"; ( _fj_refresh & ) >/dev/null 2>&1
   else eval 'find "$PWD" -mindepth 1 '"$_FZF_PRUNE"' -o -type d -print' 2>/dev/null |
     _fj_filter | awk -v p="$p" '{print substr($0,length(p)+1)}'; fi
 }
-export _FZF_PRUNE _FJ_CACHE; export -f _fzf_altc_list _fj_scan _fj_filter
+export _FZF_PRUNE _FJ_CACHE; export -f _fzf_altc_list _fj_scan _fj_filter _fj_refresh
 export FZF_ALT_C_COMMAND='_fzf_altc_list'
 
 # --- frecency ---------------------------------------------------------------
@@ -149,7 +160,7 @@ _fj_list() {
       done < "$_FJ_DB"
     fi
     # Never expand the home scan to / or an unrelated filesystem.
-    if [[ "$root" == "$HOME/"* ]]; then
+    if [[ ${2:-live} == live && "$root" == "$HOME/"* ]]; then
       _fj_recent "$1" "$((now - 604800))"
     fi
   } | LC_ALL=C FJ_ROOT="$root" FJ_FROM="$PWD" awk -F'\t' -v now="$now" '
@@ -205,21 +216,27 @@ _fj_import_autojump() {
   echo "fastjump: imported $(cat "$tmp.n") directories from autojump"; rm -f "$tmp.n"
 }
 
-# fastjump [-r] [DIR]: fuzzy-pick a directory under DIR (default $HOME) and cd to it.
-# Merge recent changes with visit history and the cache. Refresh the full
-# cache in the background after selection; -r rescans first.
-# fastjump --import-autojump: seed the ranking from your autojump history.
-fastjump() {
-  local d root
-  case "$1" in
-    --import-autojump) _fj_import_autojump; return ;;
-    -r) shift; _fj_scan ;;
-    *) [ -s "$_FJ_CACHE" ] || _fj_scan ;;
+# Keep the initial list searchable while fzf collects the live ranking.
+_fj_pick() (
+  local root
+  case ${1:-} in
+    -r) shift; _fj_scan || return ;;
+    *) [ -s "$_FJ_CACHE" ] || _fj_scan || return ;;
   esac
-  root=$(realpath -m "${1:-$HOME}")
-  d=$(_fj_list "$root" | fzf --scheme=path --tiebreak="$_FJ_TIEBREAK" --preview 'ls -A --color=always {}') &&
-    cd "$d" && ( _fj_add "$d" & ) 2>/dev/null
-  ( _fj_scan & ) 2>/dev/null
+  root=$(realpath -m "${1:-$HOME}") || return
+  export _FJ_ROOT="$root" _FJ_DB _FJ_CACHE _FZF_PRUNE
+  export -f _fj_list _fj_filter _fj_recent
+  _fj_list "$root" cached |
+    SHELL="$BASH" fzf --scheme=path --tiebreak="$_FJ_TIEBREAK" "${_FJ_TRACK[@]}" \
+      --bind 'load:unbind(load)+reload-sync(_fj_list "$_FJ_ROOT")' \
+      --preview 'ls -A --color=always -- {} | head -100'
+)
+
+fastjump() {
+  local d
+  if [[ ${1:-} == --import-autojump ]]; then _fj_import_autojump; return; fi
+  d=$(_fj_pick "$@") && cd -- "$d" && ( _fj_add "$d" & ) 2>/dev/null
+  ( _fj_refresh & ) 2>/dev/null
 }
 
 alias fj=fastjump

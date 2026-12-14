@@ -84,3 +84,16 @@ check_filtered "$work/list"
 _fj_scan
 check_filtered "$_FJ_CACHE"
 echo 'Exclusions across history, live results and cache passed'
+
+mkdir "$root/new since scan"
+_fj_list "$root" cached > "$work/initial"
+if grep -Fxq "$root/new since scan" "$work/initial"; then exit 1; fi
+grep -Fxq "$root/live/dist/lib" "$work/initial"
+_fj_list "$root" > "$work/updated"
+grep -Fxq "$root/new since scan" "$work/updated"
+_fj_refresh
+if grep -Fxq "$root/new since scan" "$_FJ_CACHE"; then exit 1; fi
+touch -d '2 minutes ago' "$_FJ_CACHE"
+_fj_refresh
+grep -Fxq "$root/new since scan" "$_FJ_CACHE"
+echo 'Cached startup, live discovery and refresh throttling passed'
