@@ -2,10 +2,9 @@
 #   [ -f ~/tools/fastjump/fastjump.bash ] && . ~/tools/fastjump/fastjump.bash
 command -v fzf >/dev/null || return 0
 
-_FJ_TIEBREAK=index
+_FJ_MATCH=(--scheme=path --delimiter=/ --nth=-1 --tiebreak=index)
 _FJ_TRACK=()
 _fj_help=$(fzf --help)
-if [[ $_fj_help == *pathname* ]]; then _FJ_TIEBREAK=pathname,index; fi
 if [[ $_fj_help == *--id-nth* ]]; then _FJ_TRACK=(--track --id-nth=1..); fi
 unset _fj_help
 eval "$(fzf --bash)"   # Ctrl-T, Ctrl-R, Alt-C, and ** completion
@@ -227,7 +226,7 @@ _fj_pick() (
   export _FJ_ROOT="$root" _FJ_DB _FJ_CACHE _FZF_PRUNE
   export -f _fj_list _fj_filter _fj_recent
   _fj_list "$root" cached |
-    SHELL="$BASH" fzf --scheme=path --tiebreak="$_FJ_TIEBREAK" "${_FJ_TRACK[@]}" \
+    SHELL="$BASH" fzf "${_FJ_MATCH[@]}" "${_FJ_TRACK[@]}" \
       --bind 'load:unbind(load)+reload-sync(_fj_list "$_FJ_ROOT")' \
       --preview 'ls -A --color=always -- {} | head -100'
 )

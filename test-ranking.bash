@@ -24,7 +24,7 @@ _fj_list "$root" > "$work/list"
 _fj_add "$root/one/src"
 grep -Fq "$root/one/src"$'\t3\t' "$_FJ_DB"
 echo 'Scope, stale history, deduplication, spaces and visit counts passed'
-first() { _fj_list "$root" | fzf --scheme=path --tiebreak="$_FJ_TIEBREAK" --filter="$1" | head -1; }
+first() { _fj_list "$root" | fzf "${_FJ_MATCH[@]}" --filter="$1" | head -1; }
 [[ $(first src) == "$root/one/src" ]]
 cd "$root"
 [[ $(first src) == "$root/two/src" || $(first src) == "$root/one-more/src" ]]
@@ -97,3 +97,8 @@ touch -d '2 minutes ago' "$_FJ_CACHE"
 _fj_refresh
 grep -Fxq "$root/new since scan" "$_FJ_CACHE"
 echo 'Cached startup, live discovery and refresh throttling passed'
+
+matches=$(printf '%s\n' '/one/note' '/OneNote/archive' '/my files/OneNote' '/work/one-note' |
+  fzf "${_FJ_MATCH[@]}" --filter=onenote)
+[[ $matches == $'/my files/OneNote\n/work/one-note' ]]
+echo 'Folder-only fuzzy matching and full path selection passed'

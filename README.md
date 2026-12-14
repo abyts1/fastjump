@@ -180,13 +180,12 @@ For example, from `~/ctf/current/pwn/task`, typing `echo` favors a new
 `~/ctf/current/crypto/echo` over a popular `~/ctf/old/crypto/echo` on an
 equal match. To restrict results to this event, use `fj ~/ctf/current`.
 
-fzf ranks by fuzzy match quality first. On versions supporting the `pathname`
-tiebreaker, matches in the final directory name win ties over matches only in
-parent folders. Remaining ties follow the list order above. Older fzf versions
-use list order directly for ties.
+Fastjump shows the full path and searches only the final folder name.
+Typing `onenote` matches `~/Documents/OneNote` and `~/work/one-note`,
+but skips `~/one/note` and `~/OneNote/archive`. fzf ranks by fuzzy match
+quality first and uses the list order above to break ties.
 
-When the
-counts add up to more than 10000, all of them are scaled by 0.9 and entries
+When the counts add up to more than 10000, all of them are scaled by 0.9 and entries
 below 1 are dropped, so directories you stop using fade out.
 
 Only picks made through `fastjump` are recorded; plain `cd` and `Alt-C` are not.
