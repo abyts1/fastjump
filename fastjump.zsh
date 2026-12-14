@@ -21,7 +21,7 @@ fastjump() {
     *) [[ -s $_FJ_CACHE ]] || _fj_bash _fj_scan ;;
   esac
   d=$(FJ_ROOT=${1:-$HOME} _fj_bash eval '_fj_list "$(realpath -m "$FJ_ROOT")" |
-        fzf --height 40% --layout=reverse --border --scheme=path --tiebreak=index \
+        fzf --height 40% --layout=reverse --border --scheme=path --tiebreak="$_FJ_TIEBREAK" \
             --preview "ls -A --color=always {}"') &&
     cd "$d" && { _fj_bash _fj_add "$d" &! } 2>/dev/null
   { _fj_bash _fj_scan &! } 2>/dev/null

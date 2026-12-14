@@ -51,6 +51,7 @@ static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static pthread_mutex_t out_mu = PTHREAD_MUTEX_INITIALIZER;
 static atomic_long open_fds;
+static time_t recent_since;
 static long fd_cap;  // above this many held fds, children fall back to full paths
 
 static int pruned(const char *n) {
@@ -124,9 +125,17 @@ static node *scan_dir(node *n, outbuf *o, node ***kids, size_t *kcap) {
         fd = openat(p->fd, n->name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     else
         fd = open(n->path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    int is_root = !p;
     n->parent = NULL;
     release(p);  // the parent no longer needs to keep its fd open for us
     if (fd < 0) { release(n); return NULL; }  // unreadable: skip quietly
+
+    // Use the already-open directory fd to avoid another full path lookup.
+    if (recent_since && !is_root) {
+        struct stat st;
+        if (fstat(fd, &st) == 0 && st.st_mtime >= recent_since)
+            printf("%lld\t%s\n", (long long)st.st_mtime, n->path);
+    }
 
     char buf[1 << 15];
     size_t nk = 0;
@@ -146,7 +155,7 @@ static node *scan_dir(node *n, outbuf *o, node ***kids, size_t *kcap) {
             } else isdir = 0;
             if (!isdir || pruned(nm)) continue;
             node *c = new_node(n, nm, strlen(nm));
-            emit(o, c->path, c->len);
+            if (!recent_since) emit(o, c->path, c->len);
             if (nk == *kcap) {
                 *kcap = *kcap ? *kcap * 2 : 64;
                 *kids = realloc(*kids, *kcap * sizeof **kids);
@@ -209,6 +218,9 @@ static void *worker(void *arg) {
 int main(int argc, char **argv) {
     const char *root = argc > 1 ? argv[1] : getenv("HOME");
     if (!root) { fprintf(stderr, "usage: fastjump-scan [ROOT]\n"); return 2; }
+
+    if (argc == 4 && !strcmp(argv[2], "--since"))
+        recent_since = strtoll(argv[3], NULL, 10);
 
     // Raise the soft fd limit to the hard limit; hold at most half of it.
     struct rlimit rl;

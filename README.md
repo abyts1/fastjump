@@ -2,10 +2,8 @@
 
 Fuzzy `cd` to any directory under `$HOME`, using [fzf](https://github.com/junegunn/fzf).
 
-`fastjump` (alias `fj`) opens instantly from a cached directory list and refreshes the cache in
-the background after every use. Directories you pick often and recently are
-listed first ("frecency", like zoxide). The cache is built by `fastjump-scan`, a
-small multithreaded C scanner.
+`fastjump` (alias `fj`) combines recent directory changes, visit history and
+a cached list of directories. It refreshes the full cache after each use.
 
 ## Install
 
@@ -137,19 +135,52 @@ rm -rf ~/.local/share/fastjump          # your frecency history
 `fastjump.bash` also enables fzf's `Ctrl-R` (history) and `Ctrl-T` (files). In zsh,
 `Alt-C` and those keys come from fzf's own zsh bindings instead.
 
+## Excluding directories
+
+Fastjump automatically hides common installation paths under your home
+directory, including Android/Sdk, Go modules, NuGet, Bun and .NET stores,
+and generated data from coding assistants. It recognizes Gradle `build`
+folders beside `build.gradle` or `build.gradle.kts`, Rust `target` folders
+beside `Cargo.toml`, and folders ending in `venv` containing `pyvenv.cfg`.
+Unrelated folders named `build` or `target` remain searchable.
+
+To add personal exclusions, add one literal path relative to your home directory per line in
+`~/.config/fastjump/exclude` (or `$XDG_CONFIG_HOME/fastjump/exclude`).
+For example, `Android/Sdk` hides that folder and everything under it, while
+`~/ctf/Android/Sdk` and `~/Android/Sdk-demo` remain searchable. Blank lines
+and lines starting with `#` are ignored. Spaces are literal. No glob expansion.
+
+The picker filters the cache, live results and history without deleting visits.
+Bash Alt-C uses the same rules. Run `fj -r` after removing an exclusion to
+restore older uncached directories. Fastjump also filters generated directories
+such as `.gradle`, `.android-sdk`, `.pytest_cache`, `.next`, `.omc/state`
+and `.omx/state` anywhere in the tree. See `_fj_filter` for the full list.
+
 ## Ranking
 
 Every directory you jump to with `fastjump` is recorded in
 `~/.local/share/fastjump/db` (or `$XDG_DATA_HOME/fastjump/db`) as
 `path<TAB>count<TAB>last-visit`. The list fzf sees is:
 
-1. Recorded directories that still exist, best score first. Score is the visit
-   count times a recency weight: x4 within an hour, x2 within a day, x0.5
-   within a week, x0.25 after that.
-2. Every other directory, shortest path first.
+1. Previously picked directories and directories modified in the last seven
+   days. A live scan under the search root picks up new folders before they
+   reach the cache. Paths sharing more folders with your current location
+   come first. Within each group, visits have diminishing returns (square
+   root, capped at 25 visits), and both visits and directory activity lose
+   weight over time. Hidden and deeply nested paths get a smaller activity boost.
+2. Remaining cached directories, shortest path first. The current directory
+   is excluded from both groups.
 
-fzf runs with `--tiebreak=index`, so among equally good matches the one higher
-in that list wins. A strong fuzzy match still beats a weak one. When the
+For example, from `~/ctf/current/pwn/task`, typing `echo` favors a new
+`~/ctf/current/crypto/echo` over a popular `~/ctf/old/crypto/echo` on an
+equal match. To restrict results to this event, use `fj ~/ctf/current`.
+
+fzf ranks by fuzzy match quality first. On versions supporting the `pathname`
+tiebreaker, matches in the final directory name win ties over matches only in
+parent folders. Remaining ties follow the list order above. Older fzf versions
+use list order directly for ties.
+
+When the
 counts add up to more than 10000, all of them are scaled by 0.9 and entries
 below 1 are dropped, so directories you stop using fade out.
 
@@ -159,6 +190,7 @@ Only picks made through `fastjump` are recorded; plain `cd` and `Alt-C` are not.
 
 ```
 fastjump-scan [ROOT]     # default ROOT is $HOME
+fastjump-scan ROOT --since EPOCH  # modified since EPOCH, timestamp<TAB>path
 ```
 
 Prints every directory under `ROOT` (not `ROOT` itself), one per line, in no
@@ -190,8 +222,9 @@ kernel. Results on other machines and filesystems will differ.
 
 ## Troubleshooting
 
-- **A folder I just created doesn't show up.** The list refreshes in the
-  background after each use. Run `fastjump -r` to rescan immediately.
+- **A folder I just created doesn't show up.** Run `make install` after
+  upgrading to get the live scan. Extracted archives may preserve old
+  directory timestamps. Use `fj -r` to refresh the full list in that case.
 - **`fastjump: command not found`.** The `fastjump.bash` line isn't in `~/.bashrc` (or
   `fastjump.zsh` in `~/.zshrc`), or you haven't opened a new terminal since adding it.
 - **`Alt-C` does nothing (Windows Terminal).** The terminal is catching Alt.
